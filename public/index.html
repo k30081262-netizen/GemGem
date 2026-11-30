@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini 태스크용 에이전트 지시서 &amp; API 빌더</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    .chip-btn {
+      transition: all 0.15s ease;
+    }
+    .chip-btn.active {
+      background-color: rgba(59, 130, 246, 0.2);
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+    .chip-btn:not(.active):hover {
+      background-color: rgba(148, 163, 184, 0.1);
+      border-color: #475569;
+    }
+    .tab-btn.active {
+      background-color: #1e293b;
+      color: #f8fafc;
+      border-color: #3b82f6;
+    }
+    /* Custom scrollbar for code/prompt output */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-500/30 selection:text-blue-200">
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/90 px-4 py-2.5 text-sm font-medium text-emerald-200 shadow-xl backdrop-blur">
+    <i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-400"></i>
+    <span id="toast-msg">클립보드에 복사되었습니다.</span>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400 ring-1 ring-blue-500/30">
+          <i data-lucide="sparkles" class="h-4 w-4"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="mono text-sm font-semibold text-slate-100">Gemini Task Prompt</span>
+            <span class="rounded-full bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-300 ring-1 ring-blue-500/30">Canvas 전용</span>
+          </div>
+          <p class="hidden text-xs text-slate-400 sm:block">외부 사이트·터미널 없이 Gemini 태스크에서 바로 쓰는 에이전트 지시서 &amp; API 빌더</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-nav-builder" type="button" class="rounded-lg border border-blue-500/40 bg-blue-500/15 px-3 py-1.5 text-xs font-medium text-blue-200 transition hover:bg-blue-500/25">
+          지시서 만들기
+        </button>
+        <button id="btn-nav-troubleshoot" type="button" class="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">
+          막히면 돌아오기
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+    <!-- Hero Banner -->
+    <section class="mb-8 rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-[#0d1424] to-slate-900/80 p-5 sm:p-7">
+      <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div class="max-w-2xl">
+          <div class="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            Gemini Task 최적화 · 서버/터미널 불필요
+          </div>
+          <h1 class="mono text-xl font-bold tracking-tight text-white sm:text-2xl">
+            $ Gemini 태스크에게 맡기는 지시서
+          </h1>
+          <p class="mt-2 text-sm leading-relaxed text-slate-300">
+            상황과 원하는 결과물만 고르면, Gemini 태스크가 <strong class="font-medium text-white">Canvas 웹 앱 · Google Workspace(문서/시트/메일) · 파일 생성 · 반복 스케줄</strong>을 활용해 끝까지 완수할 수 있는 구조화된 지시서와 JSON API 스펙을 만들어 드립니다.
+          </p>
+        </div>
+        <div class="flex shrink-0 flex-wrap gap-2">
+          <button id="btn-reset" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-700">
+            <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+            입력 초기화
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-column Grid -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <!-- Left Column: Inputs (7 cols) -->
+      <div class="space-y-6 lg:col-span-7">
+        <!-- Section 1: 상황과 만들고 싶은 것 -->
+        <section id="sec-input" class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="mono text-base font-bold text-white sm:text-lg"># 1. 내 상황과 만들고 싶은 것</h2>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs text-slate-400">예시 채우기:</span>
+              <button type="button" data-preset="automation" class="preset-btn rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-blue-500/50 hover:text-blue-200">업무 자동화</button>
+              <button type="button" data-preset="data" class="preset-btn rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-blue-500/50 hover:text-blue-200">데이터·보고서</button>
+              <button type="button" data-preset="webapp" class="preset-btn rounded-md border border-blue-500/50 bg-blue-500/15 px-2.5 py-1 text-xs font-medium text-blue-200">웹 앱(Canvas)</button>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label for="inp-situation" class="mb-1.5 block text-sm font-medium text-slate-200">
+                내 상황 <span class="text-xs font-normal text-slate-400">(하는 일, 현재 불편한 점, 주 사용자)</span>
+              </label>
+              <textarea id="inp-situation" rows="3" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="예: 작은 도자기 공방을 운영 중인데, 카카오톡으로 예약을 일일이 받다 보니 날짜/인원 정리가 너무 번거롭습니다."></textarea>
+            </div>
+
+            <div>
+              <label for="inp-goal" class="mb-1.5 block text-sm font-medium text-slate-200">
+                만들고 싶은 것 / 맡길 작업 <span class="text-xs font-normal text-slate-400">(화면 구성, 핵심 기능, 원하는 결과)</span>
+              </label>
+              <textarea id="inp-goal" rows="3" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="예: 수강생이 원데이 클래스를 고르고 신청할 수 있는 깔끔한 예약 웹 앱과, 내 구글 시트에 신청 내역을 정리하는 흐름을 만들고 싶어요."></textarea>
+            </div>
+
+            <!-- Accordion: 더 자세히 (선택) -->
+            <div class="rounded-xl border border-slate-800 bg-slate-950/50">
+              <button id="btn-toggle-details" type="button" class="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium text-slate-300 hover:text-white">
+                <span class="flex items-center gap-2">
+                  <i data-lucide="sliders-horizontal" class="h-4 w-4 text-blue-400"></i>
+                  더 자세히 설정하기 <span class="text-xs font-normal text-slate-500">(선택)</span>
+                </span>
+                <i id="icon-details-chevron" data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform"></i>
+              </button>
+
+              <div id="panel-details" class="hidden space-y-5 border-t border-slate-800 px-4 py-4">
+                <!-- Single-select chip groups -->
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <p class="mb-2 text-xs font-medium text-slate-400">누가 쓰나</p>
+                    <div class="flex flex-wrap gap-1.5" data-group="audience">
+                      <button type="button" data-val="나 혼자" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">나 혼자</button>
+                      <button type="button" data-val="우리 팀 · 모임" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">우리 팀 · 모임</button>
+                      <button type="button" data-val="손님 · 외부 공유" class="chip-btn active rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">손님 · 외부 공유</button>
+                    </div>
+                  </div>
+                  <div>
+                    <p class="mb-2 text-xs font-medium text-slate-400">작업 성격</p>
+                    <div class="flex flex-wrap gap-1.5" data-group="cadence">
+                      <button type="button" data-val="1회성 결과물" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">1회성 결과물</button>
+                      <button type="button" data-val="반복 스케줄 실행" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">반복 스케줄</button>
+                      <button type="button" data-val="대화형 도구 (Canvas)" class="chip-btn active rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">대화형 도구</button>
+                    </div>
+                  </div>
+                  <div>
+                    <p class="mb-2 text-xs font-medium text-slate-400">개인정보 · 민감정보</p>
+                    <div class="flex flex-wrap gap-1.5" data-group="privacy">
+                      <button type="button" data-val="이름·연락처 등 포함" class="chip-btn active rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">이름·연락처 포함</button>
+                      <button type="button" data-val="포함 안 함" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">포함 안 함</button>
+                    </div>
+                  </div>
+                  <div>
+                    <p class="mb-2 text-xs font-medium text-slate-400">분위기 / 톤</p>
+                    <div class="flex flex-wrap gap-1.5" data-group="tone">
+                      <button type="button" data-val="깔끔 · 단정" class="chip-btn active rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">깔끔 · 단정</button>
+                      <button type="button" data-val="따뜻 · 친근" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">따뜻 · 친근</button>
+                      <button type="button" data-val="진중 · 전문" class="chip-btn rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300">진중 · 전문</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Optional text fields -->
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label for="inp-name" class="mb-1 block text-xs font-medium text-slate-400">서비스 / 결과물 이름</label>
+                    <input id="inp-name" type="text" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none" placeholder="예: 우리 공방 원데이 클래스" />
+                  </div>
+                  <div>
+                    <label for="inp-fields" class="mb-1 block text-xs font-medium text-slate-400">다룰 항목 / 받을 정보</label>
+                    <input id="inp-fields" type="text" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none" placeholder="예: 이름, 연락처, 인원, 희망 날짜" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="inp-done" class="mb-1 block text-xs font-medium text-slate-400">끝났다고 볼 장면 (완료 기준)</label>
+                    <input id="inp-done" type="text" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none" placeholder="예: Canvas에서 신청 폼을 테스트하고, 내 구글 시트에 샘플 행이 들어가면 완료" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label for="inp-existing" class="mb-1 block text-xs font-medium text-slate-400">이미 있는 자료 (파일, 메일, 시트 등)</label>
+                    <input id="inp-existing" type="text" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none" placeholder="예: 지금까지 받은 예약을 적어 둔 엑셀 파일 또는 Google Sheet" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Gemini 태스크 도구 및 방식 고르기 -->
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+          <h2 class="mono mb-4 text-base font-bold text-white sm:text-lg"># 2. Gemini 태스크 도구 &amp; 방식 고르기</h2>
+
+          <div class="space-y-5">
+            <!-- Deliverable Type (multi-select) -->
+            <div>
+              <p class="mb-2 text-xs font-medium text-slate-300">원하는 결과물 형태 <span class="text-slate-500">(복수 선택 가능)</span></p>
+              <div class="flex flex-wrap gap-2" id="group-deliverables">
+                <button type="button" data-val="에이전트가 최적 형태 선택" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">에이전트가 골라줘</button>
+                <button type="button" data-val="Canvas 웹 앱 (HTML)" class="chip-btn active rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Canvas 웹 앱 (HTML)</button>
+                <button type="button" data-val="Google Docs / Sheets / Slides" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Google Docs · Sheets · Slides</button>
+                <button type="button" data-val="PDF / Word / Excel / PPT 파일" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">PDF · Office 파일</button>
+                <button type="button" data-val="Gmail 초안 / 캘린더 일정" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Gmail 초안 · 캘린더</button>
+                <button type="button" data-val="반복 실행 스케줄" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">주기적 자동화 스케줄</button>
+              </div>
+            </div>
+
+            <!-- Data Sources (multi-select) -->
+            <div>
+              <p class="mb-2 text-xs font-medium text-slate-300">연동할 내 데이터 · 탐색 도구 <span class="text-slate-500">(복수 선택 가능)</span></p>
+              <div class="flex flex-wrap gap-2" id="group-sources">
+                <button type="button" data-val="별도 외부 데이터 없음" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">별도 소스 없음</button>
+                <button type="button" data-val="업로드한 파일 (PDF·엑셀·이미지)" class="chip-btn active rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">업로드 파일 분석</button>
+                <button type="button" data-val="Gmail · 캘린더 · Google Drive" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Gmail · 캘린더 · 드라이브</button>
+                <button type="button" data-val="실시간 웹 검색 · 웹페이지 탐색" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">최신 웹 검색 · 브라우징</button>
+              </div>
+            </div>
+
+            <!-- Cloudflare Integration (multi-select) -->
+            <div>
+              <p class="mb-2 text-xs font-medium text-slate-300">Cloudflare 배포 · 백엔드 연동 <span class="text-slate-500">(실서비스 공개 시 선택)</span></p>
+              <div class="flex flex-wrap gap-2" id="group-cloudflare">
+                <button type="button" data-val="사용 안 함 (Canvas 전용)" class="chip-btn active rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">사용 안 함 (Canvas 전용)</button>
+                <button type="button" data-val="Cloudflare Pages (웹 호스팅)" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Cloudflare Pages (호스팅)</button>
+                <button type="button" data-val="Cloudflare Workers (서버리스 API)" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Cloudflare Workers (API)</button>
+                <button type="button" data-val="Cloudflare D1 (SQL 데이터베이스)" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Cloudflare D1 (DB)</button>
+                <button type="button" data-val="Cloudflare R2 (파일 저장소)" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Cloudflare R2 (스토리지)</button>
+                <button type="button" data-val="Cloudflare Access (팀/로그인 보호)" class="chip-btn rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">Cloudflare Access (보안)</button>
+              </div>
+            </div>
+
+            <!-- Checkboxes -->
+            <div class="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
+              <label class="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300">
+                <input id="chk-step-confirm" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500" />
+                <span><strong class="text-slate-100">단계별 확인 후 진행:</strong> 각 단계가 끝날 때마다 내 확인("좋아, 진행해")을 받고 다음 단계로 넘어가기</span>
+              </label>
+              <label class="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300">
+                <input id="chk-ask-first" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500" />
+                <span><strong class="text-slate-100">모호하면 먼저 질문:</strong> 누락된 조건이나 불명확한 부분은 임의로 추측하지 말고 먼저 물어보기</span>
+              </label>
+              <label class="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300">
+                <input id="chk-cite-sources" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500" />
+                <span><strong class="text-slate-100">출처 링크 필수:</strong> 외부 수치·웹 정보·파일 내용을 인용할 때 반드시 클릭 가능한 출처 링크 붙이기</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 4: 막히면 돌아오기 (트러블슈팅) -->
+        <section id="sec-troubleshoot" class="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="mono text-base font-bold text-white sm:text-lg"># 4. 막히면 돌아오기 (복구 지시서)</h2>
+            <span class="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">트러블슈팅</span>
+          </div>
+          <p class="mb-4 text-xs text-slate-400">
+            Gemini 태스크 진행 중 결과가 어긋나거나 에러가 나면, 상황을 고르고 아래에 붙여넣어 <strong>복구용 후속 지시서</strong>를 만드세요.
+          </p>
+
+          <div class="mb-3 flex flex-wrap gap-1.5" id="group-symptoms">
+            <button type="button" data-symptom="원하는 결과물 형태나 디자인과 다르게 나왔습니다." class="symptom-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:border-amber-500/50">결과가 의도와 다름</button>
+            <button type="button" data-symptom="Canvas 화면에서 버튼이 작동하지 않거나 화면 오류가 발생했습니다." class="symptom-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:border-amber-500/50">화면/버튼 오류</button>
+            <button type="button" data-symptom="내 Google Workspace(메일·시트·드라이브)나 업로드한 파일을 찾지 못하거나 잘못 읽었습니다." class="symptom-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:border-amber-500/50">파일·메일 못 찾음</button>
+            <button type="button" data-symptom="답변이 너무 길고 복잡해서 핵심만 다시 정리하고 싶습니다." class="symptom-btn rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:border-amber-500/50">너무 복잡함</button>
+          </div>
+
+          <textarea id="inp-error" rows="2" class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none" placeholder="무슨 일이 있었나요? 에러 문구나 어긋난 부분을 그대로 적어주세요."></textarea>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <button id="btn-gen-recovery" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/40 transition hover:bg-amber-500/30">
+              <i data-lucide="wrench" class="h-3.5 w-3.5"></i>
+              복구 지시서 생성 &amp; 출력창에 표시
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Output & API Spec (5 cols) -->
+      <div class="lg:col-span-5">
+        <div class="sticky top-20 rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-2xl sm:p-6">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="mono text-base font-bold text-white sm:text-lg"># 3. 지시서 &amp; API 스펙</h2>
+            <button id="btn-generate" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500">
+              <i data-lucide="zap" class="h-3.5 w-3.5"></i>
+              지시서 새로고침
+            </button>
+          </div>
+
+          <!-- Output Format Tabs -->
+          <div class="mb-3 flex gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1">
+            <button type="button" data-tab="prompt" class="tab-btn active flex-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-slate-400 transition">
+              텍스트 지시서
+            </button>
+            <button type="button" data-tab="json" class="tab-btn flex-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-slate-400 transition">
+              JSON API 스펙
+            </button>
+            <button type="button" data-tab="skill" class="tab-btn flex-1 rounded-lg border border-transparent px-2.5 py-1.5 text-xs font-medium text-slate-400 transition">
+              SKILL.md
+            </button>
+          </div>
+
+          <!-- Output Box -->
+          <div class="relative">
+            <pre id="output-box" class="mono h-[430px] w-full overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-[#05080f] p-4 text-xs leading-relaxed text-slate-200"></pre>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <button id="btn-copy" type="button" class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500">
+              <i data-lucide="copy" class="h-4 w-4"></i>
+              <span id="btn-copy-label">지시서 복사하기</span>
+            </button>
+            <button id="btn-download" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700">
+              <i data-lucide="download" class="h-4 w-4"></i>
+              저장
+            </button>
+            <button id="btn-db-save" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-500/40 bg-blue-500/15 px-3.5 py-2.5 text-xs font-medium text-blue-200 transition hover:bg-blue-500/25">
+              <i data-lucide="database" class="h-4 w-4"></i>
+              D1 저장
+            </button>
+          </div>
+
+          <!-- Saved Prompts (Cloudflare D1) Drawer -->
+          <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                <i data-lucide="database" class="h-3.5 w-3.5 text-blue-400"></i>
+                D1 저장된 지시서 목록
+              </span>
+              <button id="btn-db-load" type="button" class="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-slate-700">
+                불러오기
+              </button>
+            </div>
+            <p id="db-status" class="mt-2 text-[11px] text-slate-400">Cloudflare Pages + D1 연결 후 저장한 지시서를 불러올 수 있습니다.</p>
+            <ul id="db-list" class="mt-2 hidden max-h-40 space-y-1.5 overflow-auto"></ul>
+          </div>
+
+          <!-- Usage Guide -->
+          <div class="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5">
+            <p class="mb-2 text-xs font-semibold text-slate-200">Gemini 태스크에서 바로 쓰는 3단계</p>
+            <ol class="space-y-1.5 text-xs text-slate-400">
+              <li><span class="mono text-blue-400">1.</span> 위 <strong>[지시서 복사하기]</strong>를 누릅니다. (스킬로 저장하려면 <code class="text-slate-300">SKILL.md</code> 탭을 복사)</li>
+              <li><span class="mono text-blue-400">2.</span> 새 Gemini 태스크 대화를 열고 복사한 지시서를 붙여넣습니다.</li>
+              <li><span class="mono text-blue-400">3.</span> 필요한 파일이 있다면 함께 첨부한 뒤 전송하면 Gemini가 단계별로 실행합니다.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Presets tailored for Gemini Task
+    const PRESETS = {
+      webapp: {
+        situation: "작은 도자기 공방을 운영 중인데, 카카오톡으로 예약을 일일이 받다 보니 날짜/인원 정리가 너무 번거롭습니다.",
+        goal: "수강생이 원데이 클래스를 고르고 신청할 수 있는 깔끔한 예약 화면(Canvas)과, 내 구글 시트에 신청 내역을 정리하는 흐름을 만들고 싶어요.",
+        name: "우리 공방 원데이 클래스 예약 도우미",
+        fields: "이름, 연락처, 인원, 고른 클래스, 희망 날짜",
+        done: "Canvas 화면에서 예약 신청을 테스트하고, Google Sheets 정리 템플릿이 함께 준비되면 완료",
+        existing: "지금까지 받은 예약을 적어 둔 엑셀 파일",
+        audience: "손님 · 외부 공유",
+        cadence: "대화형 도구 (Canvas)",
+        privacy: "이름·연락처 등 포함",
+        tone: "깔끔 · 단정",
+        deliverables: ["Canvas 웹 앱 (HTML)", "Google Docs / Sheets / Slides"],
+        sources: ["업로드한 파일 (PDF·엑셀·이미지)"]
+      },
+      automation: {
+        situation: "매일 아침 출근하면 쌓여 있는 이메일과 오늘 일정을 하나씩 확인하는 데 30분 넘게 걸립니다.",
+        goal: "매일 오전 8시 30분에 지난 24시간 동안 온 중요 메일과 오늘 캘린더 일정을 한눈에 요약해 주고, 답장이 필요한 메일은 초안까지 만들어 두었으면 좋겠습니다.",
+        name: "모닝 업무 브리핑 자동화",
+        fields: "긴급 메일 발신자/제목, 오늘 회의 시간/참석자, 답장 초안",
+        done: "오늘 기준 테스트 브리핑이 깔끔하게 나오고, 매일 오전 8:30 반복 스케줄이 등록되면 완료",
+        existing: "내 Gmail 받은편지함과 Google 캘린더",
+        audience: "나 혼자",
+        cadence: "반복 스케줄 실행",
+        privacy: "이름·연락처 등 포함",
+        tone: "진중 · 전문",
+        deliverables: ["Gmail 초안 / 캘린더 일정", "반복 실행 스케줄"],
+        sources: ["Gmail · 캘린더 · Google Drive"]
+      },
+      data: {
+        situation: "분기별 매출 엑셀 파일과 경쟁사 동향 자료가 흩어져 있어 팀장 보고용 자료를 만드는 데 매번 반나절이 듭니다.",
+        goal: "업로드한 엑셀 데이터를 분석해 핵심 지표 요약표와 차트를 만들고, 팀원들과 함께 수정·공유할 수 있는 Google Docs 보고서와 발표용 슬라이드를 만들고 싶습니다.",
+        name: "분기 실적 분석 및 보고서 패키지",
+        fields: "월별 매출, 전분기 대비 증감률, 주요 품목 TOP 5, 경쟁사 비교",
+        done: "핵심 지표가 정확한 계산으로 검증되고, Google Docs 보고서 링크가 생성되면 완료",
+        existing: "분기별 매출.xlsx 파일",
+        audience: "우리 팀 · 모임",
+        cadence: "1회성 결과물",
+        privacy: "포함 안 함",
+        tone: "진중 · 전문",
+        deliverables: ["Google Docs / Sheets / Slides", "PDF / Office 파일"],
+        sources: ["업로드한 파일 (PDF·엑셀·이미지)", "실시간 웹 검색 · 웹페이지 탐색"]
+      }
+    };
+
+    const state = {
+      activeTab: "prompt",
+      isRecoveryMode: false,
+      audience: "손님 · 외부 공유",
+      cadence: "대화형 도구 (Canvas)",
+      privacy: "이름·연락처 등 포함",
+      tone: "깔끔 · 단정",
+      deliverables: ["Canvas 웹 앱 (HTML)", "Google Docs / Sheets / Slides"],
+      sources: ["업로드한 파일 (PDF·엑셀·이미지)"],
+      cloudflare: ["사용 안 함 (Canvas 전용)"]
+    };
+
+    const els = {
+      situation: document.getElementById("inp-situation"),
+      goal: document.getElementById("inp-goal"),
+      name: document.getElementById("inp-name"),
+      fields: document.getElementById("inp-fields"),
+      done: document.getElementById("inp-done"),
+      existing: document.getElementById("inp-existing"),
+      error: document.getElementById("inp-error"),
+      chkStepConfirm: document.getElementById("chk-step-confirm"),
+      chkAskFirst: document.getElementById("chk-ask-first"),
+      chkCiteSources: document.getElementById("chk-cite-sources"),
+      outputBox: document.getElementById("output-box"),
+      btnCopyLabel: document.getElementById("btn-copy-label"),
+      toast: document.getElementById("toast"),
+      toastMsg: document.getElementById("toast-msg")
+    };
+
+    function showToast(msg) {
+      els.toastMsg.textContent = msg;
+      els.toast.classList.remove("hidden");
+      els.toast.classList.add("flex");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        els.toast.classList.add("hidden");
+        els.toast.classList.remove("flex");
+      }, 2200);
+    }
+
+    function getFormData() {
+      return {
+        situation: els.situation.value.trim() || "(상황을 입력해 주세요)",
+        goal: els.goal.value.trim() || "(원하는 결과물이나 작업을 입력해 주세요)",
+        name: els.name.value.trim() || "맞춤형 Gemini 태스크 작업",
+        fields: els.fields.value.trim(),
+        done: els.done.value.trim(),
+        existing: els.existing.value.trim(),
+        audience: state.audience,
+        cadence: state.cadence,
+        privacy: state.privacy,
+        tone: state.tone,
+        deliverables: state.deliverables.length ? state.deliverables : ["에이전트가 최적 형태 선택"],
+        sources: state.sources.length ? state.sources : ["별도 외부 데이터 없음"],
+        cloudflare: state.cloudflare.length ? state.cloudflare : ["사용 안 함 (Canvas 전용)"],
+        stepConfirm: els.chkStepConfirm.checked,
+        askFirst: els.chkAskFirst.checked,
+        citeSources: els.chkCiteSources.checked
+      };
+    }
+
+    function buildPromptText(d) {
+      const lines = [];
+      lines.push(`[Gemini 태스크 지시서 — ${d.name}]`);
+      lines.push("");
+      lines.push("■ 내 상황");
+      lines.push(`- ${d.situation}`);
+      lines.push(`- 주 사용자: ${d.audience} | 작업 성격: ${d.cadence} | 톤/분위기: ${d.tone}`);
+      lines.push("");
+      lines.push("■ 만들 것 / 목표");
+      lines.push(`- ${d.goal}`);
+      lines.push(`- 원하는 결과물 형태: ${d.deliverables.join(", ")}`);
+      if (d.fields) lines.push(`- 다룰 항목 / 받을 정보: ${d.fields}`);
+      if (d.existing) lines.push(`- 이미 있는 자료: ${d.existing}`);
+      if (d.done) lines.push(`- 완료 기준: ${d.done}`);
+      lines.push("");
+      lines.push("■ 활용할 Gemini 기능 및 소스");
+      lines.push(`- 연결/참고 소스: ${d.sources.join(", ")}`);
+      const usesCf = d.cloudflare.some(x => x !== "사용 안 함 (Canvas 전용)");
+      if (usesCf) {
+        lines.push(`- Cloudflare 연동 구성: ${d.cloudflare.join(", ")}`);
+        lines.push("- 먼저 Canvas에서 동작하는 프론트엔드 프로토타입을 만든 뒤, Cloudflare 배포에 필요한 코드(Worker API, D1 SQL 스키마, wrangler.jsonc)와 단계별 배포 가이드를 ZIP/파일로 함께 생성해 줘.");
+      } else {
+        lines.push("- 별도 로컬 터미널·서버 설정 없이 Gemini 태스크 내장 도구(Canvas, Workspace, 파일 생성, 웹 검색 등)를 우선 사용해 구현해 줘.");
+      }
+      lines.push("");
+      lines.push("■ 일하는 방식 (꼭 지켜 줘)");
+      if (d.askFirst) {
+        lines.push("- 내가 빼먹은 필수 조건이나 모호한 부분이 있으면 임의로 추측하지 말고 먼저 1~2가지 핵심 질문만 간결하게 물어봐 줘.");
+      }
+      if (d.stepConfirm) {
+        lines.push("- 한 번에 끝까지 달리지 말고, 각 단계가 끝날 때마다 핵심 결과를 3줄 이내로 보고하고 내 확인(\"좋아, 진행해\")을 받은 뒤 다음 단계로 넘어가 줘.");
+      }
+      if (d.citeSources) {
+        lines.push("- 웹 검색 결과, 외부 수치, 내 메일/파일 내용을 인용할 때는 반드시 클릭 가능한 출처 링크를 함께 달아 줘.");
+      }
+      lines.push("- 내가 요청하지 않은 복잡한 부가 기능은 임의로 추가하지 말고, 핵심 동작부터 깔끔하게 완성해 줘.");
+      lines.push("- 같은 오류가 2번 이상 반복되면 억지로 재시도하지 말고 다른 대안을 제시해 줘.");
+      lines.push("");
+      lines.push("■ 진행 순서");
+      lines.push("1단계: 요구사항 및 기존 자료(파일/Workspace/웹) 확인");
+      lines.push("2단계: 핵심 구조 설계 및 초안/프로토타입(Canvas 또는 문서/시트) 생성");
+      lines.push("3단계: 동작·수치·링크 검증 및 내 피드백 반영 수정");
+      lines.push("4단계: 최종 결과물 전달 및 이후 활용/수정 방법 3줄 안내");
+      lines.push("");
+      lines.push("■ 안전 원칙 (어기면 안 돼)");
+      lines.push("- A. 이메일 실제 발송, 캘린더 초대 전송, 기존 파일/일정 삭제 등 되돌리기 어려운 작업은 실행 전 반드시 내 승인을 받아 줘.");
+      if (d.privacy !== "포함 안 함") {
+        lines.push("- B. 개인정보(이름·연락처 등)를 다루는 테스트는 실제 타인 정보 대신 가상의 샘플 데이터로 먼저 검증해 줘.");
+      }
+      lines.push("- C. 확인되지 않은 외부 사실이나 링크를 지어내지 말고, 모르면 모른다고 솔직히 말해 줘.");
+      lines.push("- D. API 키·비밀번호 같은 민감한 인증정보를 채팅으로 요구하거나 코드에 하드코딩하지 마.");
+      lines.push("");
+      lines.push("■ 지금 시작");
+      lines.push("위 지시서를 이해한 내용을 3줄로 요약하고, 실행 계획을 5줄 이내로 정리해서 보여준 뒤 1단계를 바로 시작해 줘.");
+      return lines.join("\n");
+    }
+
+    function buildJsonSpec(d) {
+      const payload = {
+        schema_version: "gemini-task-agent-v1",
+        task_meta: {
+          title: d.name,
+          audience: d.audience,
+          cadence: d.cadence,
+          tone: d.tone,
+          contains_pii: d.privacy !== "포함 안 함"
+        },
+        context: {
+          situation: d.situation,
+          goal: d.goal,
+          data_fields: d.fields ? d.fields.split(",").map(s => s.trim()).filter(Boolean) : [],
+          existing_assets: d.existing || null,
+          definition_of_done: d.done || null
+        },
+        capabilities: {
+          target_deliverables: d.deliverables,
+          connected_sources: d.sources,
+          cloudflare_services: d.cloudflare
+        },
+        execution_policy: {
+          ask_before_assuming: d.askFirst,
+          require_step_confirmation: d.stepConfirm,
+          require_inline_citations: d.citeSources,
+          max_retry_before_alternative: 2,
+          workflow_phases: [
+            "1_discover_and_verify_sources",
+            "2_build_initial_prototype",
+            "3_validate_and_refine",
+            "4_deliver_and_summarize"
+          ]
+        },
+        safety_guards: {
+          confirm_external_mutations: true,
+          use_synthetic_data_for_pii_tests: d.privacy !== "포함 안 함",
+          forbid_hallucinated_urls: true,
+          forbid_credential_exposure: true
+        }
+      };
+      return JSON.stringify(payload, null, 2);
+    }
+
+    function buildSkillMd(d) {
+      const slug = "custom-gemini-task-workflow";
+      return [
+        "---",
+        `name: ${slug}`,
+        `description: ${d.name} - ${d.goal.slice(0, 90).replace(/\n/g, " ")}`,
+        "---",
+        `# ${d.name}`,
+        "",
+        "## Context & Goal",
+        `- **Situation**: ${d.situation}`,
+        `- **Goal**: ${d.goal}`,
+        `- **Target Deliverables**: ${d.deliverables.join(", ")}`,
+        `- **Data Sources**: ${d.sources.join(", ")}`,
+        `- **Cloudflare Services**: ${d.cloudflare.join(", ")}`,
+        d.done ? `- **Definition of Done**: ${d.done}` : "",
+        "",
+        "## Execution Rules",
+        d.askFirst ? "- Ask concise clarifying questions before proceeding if essential inputs are missing." : "- Proceed with reasonable defaults when minor details are unstated.",
+        d.stepConfirm ? "- Pause after each major phase, summarize progress in 3 lines, and wait for user confirmation." : "- Execute all phases continuously and present the final result.",
+        d.citeSources ? "- Attach clickable source URLs or Workspace links for every retrieved fact or record." : "",
+        "- Never fabricate URLs, figures, or personal details.",
+        "- Always confirm with the user before sending emails, creating external invites, or deleting records.",
+        "",
+        "## Workflow",
+        "1. **Discover**: Read relevant uploaded files, Workspace items, or web sources.",
+        "2. **Build**: Create the requested deliverable using Gemini Task tools (Canvas, Docs/Sheets, or files).",
+        "3. **Verify**: Audit outputs for completeness, accuracy, and working controls.",
+        "4. **Deliver**: Present the finished output with 1-2 practical next steps."
+      ].filter(Boolean).join("\n");
+    }
+
+    function buildRecoveryText() {
+      const err = els.error.value.trim() || "현재 결과물이 내 의도와 다르게 나왔습니다.";
+      return [
+        "[Gemini 태스크 복구 지시서 — 이어서 바로잡기]",
+        "",
+        "■ 지금 발생한 문제",
+        `- ${err}`,
+        "",
+        "■ 요청 사항 (이렇게 고쳐줘)",
+        "1. 방금 발생한 문제의 원인을 내 눈높이에서 2줄 이내로 쉽게 설명해 줘.",
+        "2. 전체를 처음부터 다시 만들지 말고, 문제가 된 부분만 정확히 짚어서 수정해 줘.",
+        "3. 만약 현재 방식(도구/파일 형태)으로 해결이 어렵다면, 억지로 반복하지 말고 가능한 대안 2가지를 먼저 제안해 줘.",
+        "4. 수정한 뒤에는 내가 바로 확인할 수 있도록 핵심 변경점만 짧게 알려줘."
+      ].join("\n");
+    }
+
+    function renderOutput() {
+      if (state.isRecoveryMode) {
+        els.outputBox.textContent = buildRecoveryText();
+        els.btnCopyLabel.textContent = "복구 지시서 복사하기";
+        return;
+      }
+      const d = getFormData();
+      if (state.activeTab === "prompt") {
+        els.outputBox.textContent = buildPromptText(d);
+        els.btnCopyLabel.textContent = "지시서 복사하기";
+      } else if (state.activeTab === "json") {
+        els.outputBox.textContent = buildJsonSpec(d);
+        els.btnCopyLabel.textContent = "JSON 스펙 복사하기";
+      } else {
+        els.outputBox.textContent = buildSkillMd(d);
+        els.btnCopyLabel.textContent = "SKILL.md 복사하기";
+      }
+    }
+
+    function syncChipsFromState() {
+      ["audience", "cadence", "privacy", "tone"].forEach(group => {
+        const container = document.querySelector(`[data-group="${group}"]`);
+        if (!container) return;
+        container.querySelectorAll(".chip-btn").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.val === state[group]);
+        });
+      });
+
+      document.querySelectorAll("#group-deliverables .chip-btn").forEach(btn => {
+        btn.classList.toggle("active", state.deliverables.includes(btn.dataset.val));
+      });
+      document.querySelectorAll("#group-sources .chip-btn").forEach(btn => {
+        btn.classList.toggle("active", state.sources.includes(btn.dataset.val));
+      });
+      document.querySelectorAll("#group-cloudflare .chip-btn").forEach(btn => {
+        btn.classList.toggle("active", state.cloudflare.includes(btn.dataset.val));
+      });
+    }
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      state.isRecoveryMode = false;
+      els.situation.value = p.situation;
+      els.goal.value = p.goal;
+      els.name.value = p.name;
+      els.fields.value = p.fields;
+      els.done.value = p.done;
+      els.existing.value = p.existing;
+      state.audience = p.audience;
+      state.cadence = p.cadence;
+      state.privacy = p.privacy;
+      state.tone = p.tone;
+      state.deliverables = [...p.deliverables];
+      state.sources = [...p.sources];
+
+      document.querySelectorAll(".preset-btn").forEach(b => {
+        const isCurrent = b.dataset.preset === key;
+        b.classList.toggle("border-blue-500/50", isCurrent);
+        b.classList.toggle("bg-blue-500/15", isCurrent);
+        b.classList.toggle("text-blue-200", isCurrent);
+        b.classList.toggle("border-slate-700", !isCurrent);
+        b.classList.toggle("bg-slate-800", !isCurrent);
+        b.classList.toggle("text-slate-300", !isCurrent);
+      });
+
+      syncChipsFromState();
+      renderOutput();
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("클립보드에 복사되었습니다.");
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("클립보드에 복사되었습니다.");
+      } catch (e) {
+        showToast("복사에 실패했습니다. 직접 선택해 복사해 주세요.");
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Event bindings
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    // Single-select chip groups
+    ["audience", "cadence", "privacy", "tone"].forEach(group => {
+      const container = document.querySelector(`[data-group="${group}"]`);
+      if (!container) return;
+      container.addEventListener("click", e => {
+        const btn = e.target.closest(".chip-btn");
+        if (!btn) return;
+        state.isRecoveryMode = false;
+        state[group] = btn.dataset.val;
+        syncChipsFromState();
+        renderOutput();
+      });
+    });
+
+    // Multi-select chip groups
+    document.getElementById("group-deliverables").addEventListener("click", e => {
+      const btn = e.target.closest(".chip-btn");
+      if (!btn) return;
+      state.isRecoveryMode = false;
+      const val = btn.dataset.val;
+      if (val === "에이전트가 최적 형태 선택") {
+        state.deliverables = [val];
+      } else {
+        state.deliverables = state.deliverables.filter(x => x !== "에이전트가 최적 형태 선택");
+        if (state.deliverables.includes(val)) {
+          state.deliverables = state.deliverables.filter(x => x !== val);
+        } else {
+          state.deliverables.push(val);
+        }
+        if (!state.deliverables.length) state.deliverables = ["에이전트가 최적 형태 선택"];
+      }
+      syncChipsFromState();
+      renderOutput();
+    });
+
+    document.getElementById("group-sources").addEventListener("click", e => {
+      const btn = e.target.closest(".chip-btn");
+      if (!btn) return;
+      state.isRecoveryMode = false;
+      const val = btn.dataset.val;
+      if (val === "별도 외부 데이터 없음") {
+        state.sources = [val];
+      } else {
+        state.sources = state.sources.filter(x => x !== "별도 외부 데이터 없음");
+        if (state.sources.includes(val)) {
+          state.sources = state.sources.filter(x => x !== val);
+        } else {
+          state.sources.push(val);
+        }
+        if (!state.sources.length) state.sources = ["별도 외부 데이터 없음"];
+      }
+      syncChipsFromState();
+      renderOutput();
+    });
+
+    document.getElementById("group-cloudflare").addEventListener("click", e => {
+      const btn = e.target.closest(".chip-btn");
+      if (!btn) return;
+      state.isRecoveryMode = false;
+      const val = btn.dataset.val;
+      if (val === "사용 안 함 (Canvas 전용)") {
+        state.cloudflare = [val];
+      } else {
+        state.cloudflare = state.cloudflare.filter(x => x !== "사용 안 함 (Canvas 전용)");
+        if (state.cloudflare.includes(val)) {
+          state.cloudflare = state.cloudflare.filter(x => x !== val);
+        } else {
+          state.cloudflare.push(val);
+        }
+        if (!state.cloudflare.length) state.cloudflare = ["사용 안 함 (Canvas 전용)"];
+      }
+      syncChipsFromState();
+      renderOutput();
+    });
+
+    // Accordion toggle
+    document.getElementById("btn-toggle-details").addEventListener("click", () => {
+      const panel = document.getElementById("panel-details");
+      const icon = document.getElementById("icon-details-chevron");
+      const isHidden = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden", !isHidden);
+      icon.style.transform = isHidden ? "rotate(180deg)" : "rotate(0deg)";
+    });
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.isRecoveryMode = false;
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+        renderOutput();
+      });
+    });
+
+    // Live input listeners
+    [els.situation, els.goal, els.name, els.fields, els.done, els.existing].forEach(inp => {
+      inp.addEventListener("input", () => {
+        state.isRecoveryMode = false;
+        renderOutput();
+      });
+    });
+    [els.chkStepConfirm, els.chkAskFirst, els.chkCiteSources].forEach(chk => {
+      chk.addEventListener("change", () => {
+        state.isRecoveryMode = false;
+        renderOutput();
+      });
+    });
+
+    // Generate & Copy & Download
+    document.getElementById("btn-generate").addEventListener("click", () => {
+      state.isRecoveryMode = false;
+      renderOutput();
+      showToast("지시서를 최신 입력으로 업데이트했습니다.");
+    });
+
+    document.getElementById("btn-copy").addEventListener("click", () => {
+      copyText(els.outputBox.textContent);
+    });
+
+    document.getElementById("btn-download").addEventListener("click", () => {
+      const content = els.outputBox.textContent;
+      const ext = state.isRecoveryMode ? "txt" : (state.activeTab === "json" ? "json" : (state.activeTab === "skill" ? "md" : "txt"));
+      const fname = state.isRecoveryMode ? "gemini-recovery-prompt.txt" : (state.activeTab === "skill" ? "SKILL.md" : `gemini-task-prompt.${ext}`);
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${fname} 파일로 저장했습니다.`);
+    });
+
+    // Troubleshooting
+    document.getElementById("group-symptoms").addEventListener("click", e => {
+      const btn = e.target.closest(".symptom-btn");
+      if (!btn) return;
+      els.error.value = btn.dataset.symptom;
+      state.isRecoveryMode = true;
+      renderOutput();
+    });
+
+    document.getElementById("btn-gen-recovery").addEventListener("click", () => {
+      state.isRecoveryMode = true;
+      renderOutput();
+      showToast("복구 지시서를 생성했습니다.");
+    });
+
+    // Reset
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      state.isRecoveryMode = false;
+      els.situation.value = "";
+      els.goal.value = "";
+      els.name.value = "";
+      els.fields.value = "";
+      els.done.value = "";
+      els.existing.value = "";
+      els.error.value = "";
+      renderOutput();
+      showToast("입력을 초기화했습니다.");
+    });
+
+    // Nav scroll
+    document.getElementById("btn-nav-builder").addEventListener("click", () => {
+      document.getElementById("sec-input").scrollIntoView({ behavior: "smooth" });
+    });
+    document.getElementById("btn-nav-troubleshoot").addEventListener("click", () => {
+      document.getElementById("sec-troubleshoot").scrollIntoView({ behavior: "smooth" });
+    });
+
+    // Cloudflare D1 API helpers (/api/prompts)
+    async function loadFromD1() {
+      const statusEl = document.getElementById("db-status");
+      const listEl = document.getElementById("db-list");
+      statusEl.textContent = "D1에서 목록을 불러오는 중...";
+      try {
+        const res = await fetch("/api/prompts");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (!items.length) {
+          listEl.classList.add("hidden");
+          listEl.innerHTML = "";
+          statusEl.textContent = "저장된 지시서가 아직 없습니다.";
+          return;
+        }
+        listEl.innerHTML = items.map(item => `
+          <li class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1.5 text-xs">
+            <button type="button" data-load-id="${item.id}" class="db-item-load flex-1 truncate text-left font-medium text-slate-200 hover:text-blue-300">${escapeHtml(item.title)}</button>
+            <span class="shrink-0 text-[10px] text-slate-500">${escapeHtml((item.created_at || "").slice(0, 10))}</span>
+            <button type="button" data-del-id="${item.id}" class="db-item-del shrink-0 text-[11px] text-rose-400 hover:text-rose-300">삭제</button>
+          </li>
+        `).join("");
+        listEl.classList.remove("hidden");
+        statusEl.textContent = `총 ${items.length}개의 지시서가 D1에 저장되어 있습니다.`;
+
+        listEl.querySelectorAll(".db-item-load").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const found = items.find(x => String(x.id) === btn.dataset.loadId);
+            if (found) {
+              els.outputBox.textContent = found.prompt_text;
+              showToast(`'${found.title}' 지시서를 불러왔습니다.`);
+            }
+          });
+        });
+        listEl.querySelectorAll(".db-item-del").forEach(btn => {
+          btn.addEventListener("click", () => deleteFromD1(btn.dataset.delId));
+        });
+      } catch (err) {
+        listEl.classList.add("hidden");
+        statusEl.textContent = "Pages 배포 및 D1(DB) 바인딩 연결 후 사용할 수 있습니다.";
+      }
+    }
+
+    async function saveToD1() {
+      const title = (els.name.value.trim() || "맞춤형 Gemini 태스크 지시서").slice(0, 80);
+      const prompt_text = els.outputBox.textContent;
+      try {
+        const res = await fetch("/api/prompts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, prompt_text })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showToast("D1 데이터베이스에 저장했습니다.");
+        loadFromD1();
+      } catch (err) {
+        showToast("Pages 배포 및 D1 바인딩 연결 후 저장할 수 있습니다.");
+      }
+    }
+
+    async function deleteFromD1(id) {
+      try {
+        const res = await fetch(`/api/prompts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showToast("삭제했습니다.");
+        loadFromD1();
+      } catch (err) {
+        showToast("삭제에 실패했습니다.");
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    document.getElementById("btn-db-save").addEventListener("click", saveToD1);
+    document.getElementById("btn-db-load").addEventListener("click", loadFromD1);
+
+    // Init
+    window.addEventListener("DOMContentLoaded", () => {
+      if (window.lucide) lucide.createIcons();
+      applyPreset("webapp");
+    });
+  </script>
+</body>
+</html>
